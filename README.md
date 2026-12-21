@@ -19,8 +19,16 @@ A simple blog website that lets visitors browse published posts and lets an admi
    npm start
 3. Open http://localhost:3000 in your browser.
 
+## Blog storage
+Blogs are stored by the server in `data/blogs.json`. The file is created with the sample blogs on first start and is ignored by Git, so newly created posts persist across reloads and server restarts on a persistent filesystem. Existing posts saved only in browser storage are not imported.
+
+Run the automated tests with:
+
+   npm test
+
 ## Project structure
 - server.js — Express server
+- lib/blog-store.js — JSON file-backed blog store
 - public/index.html — application layout
 - public/styles.css — responsive design
 - public/app.js — blog rendering and logic

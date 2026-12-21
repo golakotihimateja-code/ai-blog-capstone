@@ -1,28 +1,6 @@
-const STORAGE_KEY = 'insight-journal-posts';
 const TITLE_LIMIT = 120;
 const CONTENT_LIMIT = 4000;
 const SUMMARY_LIMIT = 280;
-
-const defaultBlogs = [
-  {
-    id: 'post-1',
-    title: 'The power of small daily habits',
-    content:
-      'A consistent routine can transform vague intentions into measurable progress. Small habits, such as writing for ten minutes each morning, help people create momentum without requiring dramatic lifestyle changes. Over time, these repeated actions compound into meaningful results. The key is to make them easy to begin, visible in your day, and enjoyable enough to continue. That approach creates sustainable growth rather than short bursts of motivation.',
-    summary:
-      'Build momentum through small, repeatable actions that are easy to sustain and gradually compound into meaningful progress.',
-    createdAt: '2024-09-05T10:00:00.000Z'
-  },
-  {
-    id: 'post-2',
-    title: 'Why thoughtful design matters',
-    content:
-      'Design is not only about visual appearance but also about clarity and usability. When a product is easy to understand, users can focus on the value it provides instead of struggling with confusion. Thoughtful design reduces friction, increases trust, and supports better decision-making. Teams that prioritize usability create experiences that feel intuitive, calm, and productive for everyone involved.',
-    summary:
-      'Great design combines clarity, usability, and trust to reduce friction and help users focus on value.',
-    createdAt: '2024-09-12T09:30:00.000Z'
-  }
-];
 
 const blogListEl = document.getElementById('blog-list');
 const detailEl = document.getElementById('blog-detail');
@@ -38,45 +16,14 @@ const summaryInput = document.getElementById('blog-summary');
 const formErrorEl = document.getElementById('form-error');
 const generateSummaryBtn = document.getElementById('generate-summary-btn');
 
-let blogs = loadBlogs();
-let selectedBlogId = blogs[0]?.id ?? null;
+let blogs = [];
+let selectedBlogId = null;
+let blogsUnavailable = false;
+let blogsLoading = true;
 
 function showStorageNotice(message) {
   appStatusEl.textContent = message;
   appStatusEl.hidden = false;
-}
-
-function loadBlogs() {
-  let storedBlogs;
-
-  try {
-    storedBlogs = localStorage.getItem(STORAGE_KEY);
-  } catch {
-    showStorageNotice('Browser storage is unavailable. New blogs may not persist after you leave this page.');
-    return defaultBlogs.slice();
-  }
-
-  if (storedBlogs === null) {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultBlogs));
-    } catch {
-      showStorageNotice('Browser storage is unavailable. New blogs may not persist after you leave this page.');
-    }
-    return defaultBlogs.slice();
-  }
-
-  try {
-    const parsedBlogs = JSON.parse(storedBlogs);
-    if (Array.isArray(parsedBlogs) && parsedBlogs.every(isBlog)) {
-      return parsedBlogs;
-    }
-  } catch {
-    showStorageNotice('Saved blogs could not be read. Creating a blog will replace the invalid saved data.');
-    return [];
-  }
-
-  showStorageNotice('Saved blogs have an invalid format. Creating a blog will replace the invalid saved data.');
-  return [];
 }
 
 function isBlog(value) {
@@ -91,15 +38,30 @@ function isBlog(value) {
   );
 }
 
-function saveBlogs(nextBlogs) {
+async function loadBlogs() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(nextBlogs));
+    const response = await fetch('/api/blogs');
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error || 'Blogs could not be loaded.');
+    }
+    if (!Array.isArray(result) || !result.every(isBlog)) {
+      throw new Error('The server returned blog data in an invalid format.');
+    }
+
+    blogs = result;
+    selectedBlogId = blogs[0]?.id ?? null;
+    blogsUnavailable = false;
     appStatusEl.hidden = true;
-    return true;
-  } catch {
-    showStorageNotice('Your blog could not be saved to browser storage. Check available storage and try again.');
-    return false;
+  } catch (error) {
+    blogsUnavailable = true;
+    showStorageNotice(`Blogs could not be loaded: ${error.message}`);
+  } finally {
+    blogsLoading = false;
   }
+
+  renderBlogList();
+  renderSelectedBlog();
 }
 
 function formatDate(input) {
@@ -149,7 +111,10 @@ function renderBlogList() {
   blogListEl.replaceChildren();
 
   if (!blogs.length) {
-    blogListEl.append(createTextElement('p', 'list-empty', 'No blogs yet. Create one to get started.'));
+    const message = blogsUnavailable
+      ? 'Blogs are unavailable right now.'
+      : 'No blogs yet. Create one to get started.';
+    blogListEl.append(createTextElement('p', 'list-empty', message));
     return;
   }
 
@@ -250,9 +215,14 @@ function validateInput(title, content) {
   }
 }
 
-form.addEventListener('submit', (event) => {
+form.addEventListener('submit', async (event) => {
   event.preventDefault();
   clearFormError();
+
+  if (blogsLoading) {
+    showFormError('Blogs are still loading. Please try again in a moment.');
+    return;
+  }
 
   const title = titleInput.value.trim();
   const content = contentInput.value.trim();
@@ -264,20 +234,33 @@ form.addEventListener('submit', (event) => {
     return;
   }
 
-  const newBlog = {
-    id: globalThis.crypto?.randomUUID?.() || `blog-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  const newBlogData = {
     title,
     content,
-    summary: summaryInput.value.trim() || generateSummary(content),
-    createdAt: new Date().toISOString()
+    summary: summaryInput.value.trim() || generateSummary(content)
   };
-  const nextBlogs = [newBlog, ...blogs];
+  let newBlog;
 
-  if (!saveBlogs(nextBlogs)) {
+  try {
+    const response = await fetch('/api/blogs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newBlogData)
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error || 'The blog could not be saved.');
+    }
+    if (!isBlog(result)) {
+      throw new Error('The server returned blog data in an invalid format.');
+    }
+    newBlog = result;
+  } catch (error) {
+    showFormError(error.message);
     return;
   }
 
-  blogs = nextBlogs;
+  blogs = [newBlog, ...blogs];
   selectedBlogId = newBlog.id;
   renderBlogList();
   renderSelectedBlog();
@@ -312,5 +295,4 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-renderBlogList();
-renderSelectedBlog();
+loadBlogs();
