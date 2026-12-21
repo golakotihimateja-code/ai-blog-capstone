@@ -44,8 +44,20 @@ Acceptance criteria:
 - Display the generated summary.
 - Save the summary.
 
+### US-004: Persist blogs in a shared data store
+
+**As a** visitor or admin, **I want** blogs to be stored by the application, **so that** saved posts remain available across page reloads and browsers.
+
+Acceptance criteria:
+
+- Load the blog list from the application's data store.
+- Save newly created blogs to the data store.
+- Keep saved blogs available after the server restarts.
+- Report a clear error if blogs cannot be loaded or saved.
+
 ## Nonfunctional requirements
 
 - **Performance:** Page load must take under 3 seconds.
 - **Input validation:** Validate user input.
 - **Responsive UI:** The user interface must be responsive.
+- **Persistence:** Blog data must be stored server-side and shared across visitors, rather than only in an individual browser.
